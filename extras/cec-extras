@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Companion to steamos-cec-bt-wake: TV on + input switch at boot and on
+# controller connect, TV off at power-off. Talks to Valve's cecd over D-Bus.
+# Runs as root (display link reset needs it); D-Bus calls drop to the desktop user.
+set -uo pipefail
+
+DEST=com.steampowered.CecDaemon1
+OBJ=/com/steampowered/CecDaemon1/Devices/Cec0
+IFACE=com.steampowered.CecDaemon1.CecDevice1
+
+DESKTOP_UID=1000
+AS_USER=(setpriv --reuid "$DESKTOP_UID" --regid "$DESKTOP_UID" --init-groups env
+  "XDG_RUNTIME_DIR=/run/user/$DESKTOP_UID"
+  "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$DESKTOP_UID/bus")
+
+log()  { printf '%s\n' "$*"; }
+prop() { timeout 3 "${AS_USER[@]}" busctl --user get-property "$DEST" "$OBJ" "$IFACE" "$1" 2>/dev/null; }
+call() { timeout 5 "${AS_USER[@]}" busctl --user -- call "$DEST" "$OBJ" "$IFACE" "$@" 2>&1; }
+
+# Ready = cecd is up and has claimed a logical address ("ay 0" means none yet).
+wait_ready() {
+  local i addrs
+  for ((i = 0; i < $1; i++)); do
+    addrs="$(prop LogicalAddresses)"
+    [[ -n "$addrs" && "$addrs" != "ay 0" ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# Ask the TV (address 0) for its power status: 0 on, 1 standby, 2 waking, 3 going to standby.
+# 143 = Give Device Power Status, 144 = Report Power Status.
+tv_power() {
+  local out
+  out="$(call SendReceiveRawMessage ayyyq 1 143 0 144 1000)" || { echo unknown; return; }
+  [[ "$out" =~ ^ay\ 2\ 144\ ([0-9]+)$ ]] && echo "${BASH_REMATCH[1]}" || echo unknown
+}
+
+# Seconds since the plugin's resume service last started (huge if never).
+since_resume() {
+  local t
+  t="$(systemctl show --timestamp=unix -p ExecMainStartTimestamp --value cec-wake.service 2>/dev/null)"
+  [[ "$t" =~ ^@([0-9]+)$ ]] && echo $(( $(date +%s) - BASH_REMATCH[1] )) || echo 999999
+}
+
+# Emulate unplug/replug so the GPU retrains the link. Needed when the TV wakes
+# after the mode was already set: it otherwise shows "no signal".
+relink() {
+  local st conn card trig
+  for st in /sys/class/drm/card*-*/status; do
+    [[ "$(<"$st")" == connected ]] || continue
+    conn="$(basename "$(dirname "$st")")"; card="${conn%%-*}"
+    trig="/sys/kernel/debug/dri/${card#card}/${conn#*-}/trigger_hotplug"
+    [[ -w "$trig" ]] || { log "no $trig, cannot reset link"; return 1; }
+    log "resetting display link on ${conn#*-}"
+    echo 0 > "$trig"; sleep 1; echo 1 > "$trig"
+    return 0
+  done
+  log "no connected display to reset"; return 1
+}
+
+tv_on() {
+  local i state before resumed
+  # Drop overlapping requests, e.g. a controller connecting during boot.
+  exec 9>/run/cec-extras.lock
+  flock -n 9 || { log "another TV-on request is running, skipping"; return; }
+
+  wait_ready 60 || { log "cecd has no CEC address after 60s, giving up"; return; }
+  # Check now: systemd may drop the wake service's timestamp once it finishes.
+  resumed="$(since_resume)"
+  before="$(tv_power)"
+  log "TV power before: $before"
+  call Wake || log "Wake failed"
+  for ((i = 1; i <= 10; i++)); do
+    sleep 2
+    state="$(tv_power)"
+    # -1 = use the live HDMI address, so moving to another TV port keeps working.
+    if [[ "$state" == 0 ]] && call SetActiveSource i -1; then
+      log "TV is on, input switch sent (try $i)"
+      # Resume already rebuilds the link, so leave it alone there.
+      if [[ "$before" != 0 ]] && (( resumed > 60 )) && relink; then
+        sleep 2
+        wait_ready 15 || log "CEC address not back after link reset"
+        call SetActiveSource i -1 && log "input switch re-sent after link reset"
+      fi
+      return
+    fi
+    log "try $i: TV power=$state"
+    [[ "$state" == 1 ]] && call Wake
+  done
+  call SetActiveSource i -1
+  log "TV never reported on; sent input switch anyway"
+}
+
+tv_off() {
+  # Runs on every stop of the service; only act on a real power-off, not a reboot.
+  if ! systemctl list-jobs --no-legend 2>/dev/null | grep -qE '(poweroff|halt)\.target +start'; then
+    log "not powering off, leaving TV alone"
+    return
+  fi
+  if [[ "$(prop Active)" != "b true" ]]; then
+    log "TV is on another input, leaving it on"
+    return
+  fi
+  call Standby y 0 && log "TV standby sent"
+}
+
+case "${1:-}" in
+  on)     tv_on ;;
+  off)    tv_off ;;
+  relink) relink ;;
+  status) log "tv_power=$(tv_power) active=$(prop Active) addrs=$(prop LogicalAddresses) phys=$(prop PhysicalAddress)" ;;
+  *)      echo "usage: $0 on|off|relink|status" >&2; exit 2 ;;
+esac
+exit 0

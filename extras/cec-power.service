@@ -1,0 +1,15 @@
+[Unit]
+Description=CEC TV on at boot, off at power-off
+# Stop order is the reverse: this stops before the user session (and cecd) does.
+After=sddm.service user@1000.service
+
+[Service]
+# Not oneshot, so waiting for cecd does not hold up boot.
+Type=exec
+RemainAfterExit=yes
+ExecStart=/var/lib/steamos-cec-extras/cec-extras on
+ExecStop=/var/lib/steamos-cec-extras/cec-extras off
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

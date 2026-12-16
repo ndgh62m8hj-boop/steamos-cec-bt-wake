@@ -1,0 +1,3 @@
+# Real gamepads only. Steam Input's virtual pads live directly under /devices/virtual/input/;
+# Bluetooth pads are under /devices/virtual/misc/uhid/ and USB pads under /devices/pci*.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="js[0-9]*", DEVPATH!="/devices/virtual/input/*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="cec-controller.service"

@@ -1,0 +1,6 @@
+[Unit]
+Description=CEC TV on and input switch when a controller connects
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/steamos-cec-extras/cec-extras on

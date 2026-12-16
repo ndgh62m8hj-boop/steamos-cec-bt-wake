@@ -1,5 +1,7 @@
 # SteamOS CEC + Bluetooth Wake
 
+> This is a fork of [xXJSONDeruloXx/steamos-cec-bt-wake](https://github.com/xXJSONDeruloXx/steamos-cec-bt-wake). It adds [`extras/`](extras/README.md): TV on and input switch at cold boot and when a controller connects, and TV off at full shutdown. The original script is unchanged.
+
 Installs CEC TV power/input control and Bluetooth wake-from-suspend for a DIY SteamOS PC. This is based on the Reddit guide here: [Guide: CEC + Bluetooth wake on a DIY SteamOS PC](https://www.reddit.com/r/SteamOS/comments/1uiuk4m/guide_cec_bluetooth_wake_on_a_diy_steamos_pc/).
 
 The CEC setup is specifically for the UGREEN 8K@60Hz Active DisplayPort to HDMI Adapter, model 85996. Update that adapter's firmware first, make sure TV-side CEC is enabled, and do a full reboot back into Game Mode before testing. Firmware instructions: https://m.media-amazon.com/images/I/81ks1w+SzEL.pdf
