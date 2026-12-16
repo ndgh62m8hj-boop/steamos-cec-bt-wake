@@ -15,16 +15,7 @@ Tested on SteamOS 3.9.8 with an AMD GPU, the UGREEN DP to HDMI adapter and an LG
 
 ## Install
 
-Install the main script first, and check that CEC is enabled on the TV (SIMPLINK on LG). Then, on the SteamOS PC:
-
-```sh
-git clone https://github.com/ndgh62m8hj-boop/steamos-cec-bt-wake
-cd steamos-cec-bt-wake
-sudo ./steamos-cec-bt-wake.sh --install
-sudo ./extras/install.sh --install
-```
-
-Reboot afterwards. `--verify` checks the install and `--uninstall` removes it.
+Follow the [main README](../README.md#install). To reinstall only the extras, run `sudo ./extras/install.sh --install` from the repo folder and reboot.
 
 ## How it works
 

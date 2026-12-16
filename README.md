@@ -1,24 +1,76 @@
 # SteamOS CEC + Bluetooth Wake
 
-> This is a fork of [xXJSONDeruloXx/steamos-cec-bt-wake](https://github.com/xXJSONDeruloXx/steamos-cec-bt-wake). It adds [`extras/`](extras/README.md): TV on and input switch at cold boot and when a controller connects, and TV off at full shutdown. The original script is unchanged.
+Makes a DIY SteamOS PC control your TV over HDMI-CEC like a console does, and lets a Bluetooth controller wake the PC from sleep.
 
-Installs CEC TV power/input control and Bluetooth wake-from-suspend for a DIY SteamOS PC. This is based on the Reddit guide here: [Guide: CEC + Bluetooth wake on a DIY SteamOS PC](https://www.reddit.com/r/SteamOS/comments/1uiuk4m/guide_cec_bluetooth_wake_on_a_diy_steamos_pc/).
+| When | What happens | Installed by |
+|---|---|---|
+| PC goes to sleep | TV turns off | Main script |
+| PC wakes from sleep | TV turns on and switches to the PC | Main script |
+| Bluetooth controller turns on while the PC is asleep | PC wakes | Main script |
+| PC powers on from shutdown | TV turns on and switches to the PC | Extras |
+| Controller connects while the PC is awake | TV turns on and switches to the PC, even from another input | Extras |
+| PC shuts down fully | TV turns off, but only if it is showing the PC | Extras |
+| PC reboots | TV is left alone | Extras |
 
-The CEC setup is specifically for the UGREEN 8K@60Hz Active DisplayPort to HDMI Adapter, model 85996. Update that adapter's firmware first, make sure TV-side CEC is enabled, and do a full reboot back into Game Mode before testing. Firmware instructions: https://m.media-amazon.com/images/I/81ks1w+SzEL.pdf
+This is a fork of [xXJSONDeruloXx/steamos-cec-bt-wake](https://github.com/xXJSONDeruloXx/steamos-cec-bt-wake), which is based on [this Reddit guide](https://www.reddit.com/r/SteamOS/comments/1uiuk4m/guide_cec_bluetooth_wake_on_a_diy_steamos_pc/). The main script is unchanged; the fork adds [`extras/`](extras/README.md).
+
+## Before you start
+
+- **Adapter:** this is written for the UGREEN 8K@60Hz Active DisplayPort to HDMI Adapter, model 85996. Update its firmware first: [firmware instructions (PDF)](https://m.media-amazon.com/images/I/81ks1w+SzEL.pdf).
+- **TV:** turn on HDMI-CEC in the TV settings. Brands use their own names for it, such as SIMPLINK on LG.
+- **Bluetooth:** pair your controller with the PC.
+- **Password:** the install needs `sudo`. If you have never set a password on the PC, run `passwd` in Konsole first.
+
+The extras were tested on SteamOS 3.9.8 with an AMD GPU, the UGREEN adapter and an LG C4. Other setups may behave differently.
 
 ## Install
 
+1. With the TV on and showing the PC, switch to Desktop Mode and open Konsole.
+
+2. Download this repo:
+
+   ```sh
+   git clone https://github.com/ndgh62m8hj-boop/steamos-cec-bt-wake ~/steamos-cec-bt-wake
+   cd ~/steamos-cec-bt-wake
+   ```
+
+3. Install the main script. It shows the devices it found and asks you to confirm:
+
+   ```sh
+   sudo ./steamos-cec-bt-wake.sh --install
+   ```
+
+4. Install the extras:
+
+   ```sh
+   sudo ./extras/install.sh --install
+   ```
+
+5. Reboot into Game Mode.
+
+## Check that it works
+
+Run both checks in Konsole:
+
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xXJSONDeruloXx/steamos-cec-bt-wake/main/steamos-cec-bt-wake.sh | sudo bash -s -- --install
+cd ~/steamos-cec-bt-wake
+sudo ./steamos-cec-bt-wake.sh --verify
+sudo ./extras/install.sh --verify
 ```
 
-## Verify
+Then try it from Game Mode:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/xXJSONDeruloXx/steamos-cec-bt-wake/main/steamos-cec-bt-wake.sh | sudo bash -s -- --verify
-```
+1. Put the PC to sleep. The TV should turn off.
+2. Wake it with the controller. The TV should turn on and show the PC.
+3. Shut the PC down. The TV should turn off.
+4. Power the PC on. The TV should turn on and show the PC. A brief black screen is normal here.
+5. Switch the TV to another input, then turn the controller off and on. The TV should switch back to the PC.
 
-`--verify` inventories the current install even if the state file is missing. It checks:
+If something does not work, see [troubleshooting](extras/README.md#troubleshooting).
+
+Turning the TV off with its remote can also put the PC to sleep. That is SteamOS's own CEC feature, not part of this project.
+
+`steamos-cec-bt-wake.sh --verify` inventories the current install even if the state file is missing. It checks:
 
 - installed services and helper paths
 - udev rules
@@ -31,11 +83,26 @@ curl -fsSL https://raw.githubusercontent.com/xXJSONDeruloXx/steamos-cec-bt-wake/
 
 If a partial install was damaged by a previous update, `--verify` reports that as recoverable and tells you to re-run `--install`.
 
+## Update
+
+```sh
+cd ~/steamos-cec-bt-wake
+git pull
+sudo ./steamos-cec-bt-wake.sh --install
+sudo ./extras/install.sh --install
+```
+
+Reboot afterwards.
+
 ## Uninstall
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xXJSONDeruloXx/steamos-cec-bt-wake/main/steamos-cec-bt-wake.sh | sudo bash -s -- --uninstall
+cd ~/steamos-cec-bt-wake
+sudo ./extras/install.sh --uninstall
+sudo ./steamos-cec-bt-wake.sh --uninstall
 ```
+
+To remove only the extras, run just the first `sudo` command.
 
 ## SteamOS atomic-update persistence
 
@@ -50,7 +117,7 @@ SteamOS updates can replace unmanaged files under `/etc`. This installer now wri
 - `/etc/udev/rules.d/99-btusb-mediatek.rules`
 - `/etc/atomic-update.conf.d/steamos-cec-bt-wake.conf`
 
-The uninstall path removes that keep-list again.
+The uninstall path removes that keep-list again. The extras add their own keep-list, `/etc/atomic-update.conf.d/steamos-cec-extras.conf`.
 
 When available, `--verify` also runs:
 
